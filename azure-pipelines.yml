@@ -4,9 +4,52 @@ trigger:
 pool:
   name: Default
 
-steps:
-- task: DotNetCoreCLI@2
-  displayName: 'Build HelloWorld'
-  inputs:
-    command: 'build'
-    projects: '**/*.csproj'
+stages:
+
+- stage: Build
+  displayName: 'Build and Publish'
+  jobs:
+  - job: BuildJob
+    steps:
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Build HelloWorld'
+      inputs:
+        command: 'build'
+        projects: '**/*.csproj'
+        arguments: '--configuration Release'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Publish HelloWorld'
+      inputs:
+        command: 'publish'
+        publishWebProjects: false
+        projects: '**/*.csproj'
+        arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)/app'
+        zipAfterPublish: false
+        modifyOutputPath: false
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Artifact'
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)/app'
+        artifactName: 'HelloWorldApp'
+
+- stage: Deploy
+  displayName: 'Deploy HelloWorld'
+  dependsOn: Build
+  condition: succeeded()
+  jobs:
+  - job: DeployJob
+    steps:
+
+    - download: current
+      artifact: HelloWorldApp
+
+    - task: CopyFiles@2
+      displayName: 'Deploy to Windows Folder'
+      inputs:
+        SourceFolder: '$(Pipeline.Workspace)/HelloWorldApp'
+        Contents: '**'
+        TargetFolder: 'C:\Deploy\HelloWorld'
+        OverWrite: true
